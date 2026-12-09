@@ -1,0 +1,53 @@
+world: "world"
+origin:
+  x: 10000
+  y: 180
+  z: 10000
+max-duel-seconds: 600
+fall-rescue-offset: -6
+arenas:
+  coliseu:
+    name: 'Coliseu Real'
+    icon: GOLDEN_SWORD
+    center: [0, -275]
+    radius: 31
+    warp: [0, 1, -181]
+    a: [-26, 1, -275]
+    b: [26, 1, -275]
+    observe: [-62, 13, -275]
+  deserto:
+    name: 'Templo do Deserto'
+    icon: SANDSTONE
+    center: [262, -85]
+    radius: 24
+    warp: [187, 1, -61]
+    a: [243, 1, -85]
+    b: [281, 1, -85]
+    observe: [247, 9, -130]
+  floresta:
+    name: 'Floresta Ancestral'
+    icon: OAK_SAPLING
+    center: [162, 223]
+    radius: 24
+    warp: [116, 1, 159]
+    a: [143, 1, 223]
+    b: [181, 1, 223]
+    observe: [200, 9, 195]
+  infernal:
+    name: 'Fortaleza Infernal'
+    icon: BLACKSTONE
+    center: [-162, 223]
+    radius: 24
+    warp: [-116, 1, 159]
+    a: [-181, 1, 223]
+    b: [-143, 1, 223]
+    observe: [-124, 9, 251]
+  gelo:
+    name: 'Reino Congelado'
+    icon: BLUE_ICE
+    center: [-262, -85]
+    radius: 24
+    warp: [-187, 1, -61]
+    a: [-281, 1, -85]
+    b: [-243, 1, -85]
+    observe: [-277, 9, -40]

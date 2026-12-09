@@ -1,0 +1,26 @@
+name: ColiseuCeleste
+version: 1.2.0
+main: br.desastrecraft.arenas.Coliseu
+api-version: '26.3'
+softdepend: [WorldGuard, Essentials, LuckPerms]
+commands:
+  arena:
+    description: Selecionar uma arena
+    permission: coliseu.usar
+  duel:
+    description: Desafiar ou sair de um duelo
+    permission: coliseu.usar
+  duelaccept:
+    description: Aceitar desafio
+    permission: coliseu.usar
+  dueldeny:
+    description: Recusar desafio
+    permission: coliseu.usar
+  duelcancel:
+    description: Cancelar desafio enviado
+    permission: coliseu.usar
+permissions:
+  coliseu.usar:
+    default: true
+  coliseu.npc:
+    default: op
