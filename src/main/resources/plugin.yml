@@ -1,5 +1,5 @@
 name: ColiseuCeleste
-version: 1.3.0
+version: 1.4.0
 main: br.desastrecraft.arenas.Coliseu
 api-version: '26.3'
 softdepend: [WorldGuard, Essentials, LuckPerms]
@@ -19,7 +19,12 @@ commands:
   duelcancel:
     description: Cancelar desafio enviado
     permission: coliseu.usar
+  arenakit:
+    description: Administrar kits de arena
+    permission: coliseu.kits.admin
 permissions:
+  coliseu.kits.admin:
+    default: op
   coliseu.usar:
     default: true
   coliseu.npc:

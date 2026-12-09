@@ -51,3 +51,7 @@ arenas:
     a: [-281, 1, -85]
     b: [-243, 1, -85]
     observe: [-277, 9, -40]
+
+duels:
+  countdown: 5
+  selection-seconds: 60
