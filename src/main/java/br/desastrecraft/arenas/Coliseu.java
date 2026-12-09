@@ -33,6 +33,7 @@ public final class Coliseu extends JavaPlugin implements Listener {
     final Map<UUID,Match> players=new HashMap<>();
     final Map<String,Match> reserved=new HashMap<>();
     final Set<UUID> internal=new HashSet<>();
+    final Map<UUID,Request> loadingDuels=new HashMap<>();
     final Map<UUID,Location> pendingReturn=new HashMap<>();
     int ox,oy,oz; World world; DuelKits kits;
     @Override public void onEnable(){
@@ -56,7 +57,7 @@ public final class Coliseu extends JavaPlugin implements Listener {
     Player online(UUID u){return Bukkit.getPlayer(u);}
     void tell(UUID u,String s){Player p=online(u);if(p!=null)p.sendMessage("§6[Coliseu] §f"+s);}
     boolean tp(Player p,Location l){internal.add(p.getUniqueId());try{return p.teleport(l);}finally{internal.remove(p.getUniqueId());}}
-    boolean busy(UUID u){return kits.locked(u)||kits.waiting(u)||players.containsKey(u)||incoming.containsKey(u)||incoming.values().stream().anyMatch(r->r.from().equals(u));}
+    boolean busy(UUID u){return loadingDuels.containsKey(u)||kits.locked(u)||kits.waiting(u)||players.containsKey(u)||incoming.containsKey(u)||incoming.values().stream().anyMatch(r->r.from().equals(u));}
     Arena field(Location l){for(Arena a:arenas.values())if(a.contains(l))return a;return null;}
     int count(Arena a){return (int)world.getPlayers().stream().filter(p->Math.hypot(p.getLocation().getX()-a.x(),p.getLocation().getZ()-a.z()) < (a.r()==31?100:85) && Math.abs(p.getLocation().getY()-oy)<50).count();}
     void menu(Player p,UUID target){Menu m=new Menu(target);m.inv=Bukkit.createInventory(m,27,target==null?"Coliseu • Arenas":"Escolher arena do duelo");int slot=11;for(Arena a:arenas.values()){
@@ -83,9 +84,43 @@ public final class Coliseu extends JavaPlugin implements Listener {
     @EventHandler public void click(InventoryClickEvent e){if(!(e.getView().getTopInventory().getHolder() instanceof Menu m))return;e.setCancelled(true);if(!(e.getWhoClicked() instanceof Player p))return;int i=e.getRawSlot()-11;if(i<0||i>=arenas.size())return;Arena a=new ArrayList<>(arenas.values()).get(i);p.closeInventory();UUID u=p.getUniqueId();if(m.target==null){if(!players.containsKey(u))tp(p,a.warp());return;}
         if(busy(u)||busy(m.target)||online(m.target)==null||reserved.containsKey(a.key())){tell(u,"Desafio indisponível.");return;}incoming.put(m.target,new Request(u,m.target,a,System.currentTimeMillis()+60_000));tell(u,"Desafio enviado por 60 segundos.");tell(m.target,p.getName()+" desafiou você em "+a.name()+". /duelaccept ou /dueldeny");}
     @EventHandler public void drag(InventoryDragEvent e){if(e.getView().getTopInventory().getHolder() instanceof Menu)e.setCancelled(true);}
-    void cancel(UUID u){if(kits.cancel(u))return;Request r=incoming.values().stream().filter(x->x.from().equals(u)).findFirst().orElse(null);if(r!=null){incoming.remove(r.to());tell(r.to(),"Desafio cancelado.");tell(u,"Desafio cancelado.");}else tell(u,"Sem desafio enviado.");}
+    void cancel(UUID u){if(cancelLoading(u))return;if(kits.cancel(u))return;Request r=incoming.values().stream().filter(x->x.from().equals(u)).findFirst().orElse(null);if(r!=null){incoming.remove(r.to());tell(r.to(),"Desafio cancelado.");tell(u,"Desafio cancelado.");}else tell(u,"Sem desafio enviado.");}
     void accept(UUID u){Request r=incoming.remove(u);if(r==null||r.expiry()<System.currentTimeMillis()){tell(u,"Nenhum desafio válido.");return;}kits.choose(r);}
-    void start(Request r,boolean kit){UUID u=r.to();Player a=online(r.from()),b=online(u);Arena ar=r.arena();
+    boolean cancelLoading(UUID u){
+        Request r=loadingDuels.get(u);
+        if(r==null)return false;
+        loadingDuels.remove(r.from(),r);loadingDuels.remove(r.to(),r);
+        tell(r.from(),"Preparação do duelo cancelada.");tell(r.to(),"Preparação do duelo cancelada.");
+        return true;
+    }
+    void start(Request r,boolean kit){
+        Player a=online(r.from()),b=online(r.to());
+        if(a==null||b==null||a.isDead()||b.isDead()||busy(r.from())||busy(r.to())||
+           reserved.containsKey(r.arena().key())||r.expiry()<System.currentTimeMillis()){
+            tell(r.from(),"Arena ou jogador indisponível.");tell(r.to(),"Arena ou jogador indisponível.");return;
+        }
+        loadingDuels.put(r.from(),r);loadingDuels.put(r.to(),r);
+        tell(r.from(),"Carregando a arena...");tell(r.to(),"Carregando a arena...");
+        try {
+            java.util.concurrent.CompletableFuture.allOf(
+                world.getChunkAtAsync(r.arena().a()),world.getChunkAtAsync(r.arena().b())
+            ).orTimeout(15,java.util.concurrent.TimeUnit.SECONDS).whenComplete((ignored,error)->{
+                if(!isEnabled())return;
+                Bukkit.getScheduler().runTask(this,()->{
+                    if(loadingDuels.get(r.from())!=r||loadingDuels.get(r.to())!=r)return;
+                    loadingDuels.remove(r.from(),r);loadingDuels.remove(r.to(),r);
+                    if(error!=null||online(r.from())!=a||online(r.to())!=b||r.expiry()<System.currentTimeMillis()){
+                        tell(r.from(),"Duelo cancelado: arena ou jogador indisponível.");
+                        tell(r.to(),"Duelo cancelado: arena ou jogador indisponível.");return;
+                    }
+                    startLoaded(r,kit);
+                });
+            });
+        }catch(RuntimeException ex){
+            cancelLoading(r.from());getLogger().warning("Falha ao carregar arena: "+ex.getMessage());
+        }
+    }
+    void startLoaded(Request r,boolean kit){UUID u=r.to();Player a=online(r.from()),b=online(u);Arena ar=r.arena();
         if(a==null||b==null||players.containsKey(r.from())||players.containsKey(u)||reserved.containsKey(ar.key())||a.isDead()||b.isDead()){tell(u,"Arena ou jogador indisponível.");tell(r.from(),"Desafio expirou.");return;}
         for(Player p:world.getPlayers())if(ar.contains(p.getLocation())&&!p.equals(a)&&!p.equals(b)){tell(u,"Campo ocupado; tente quando estiver livre.");tell(r.from(),"Campo ocupado.");return;}
         if(kits.locked(r.from())||kits.locked(u)){tell(u,"Inventário pendente de recuperação.");return;}
@@ -107,9 +142,9 @@ public final class Coliseu extends JavaPlugin implements Listener {
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void damage(EntityDamageEvent e){if(!(e.getEntity() instanceof Player p))return;Match m=players.get(p.getUniqueId());if(m==null)return;if(m.frozen){e.setCancelled(true);return;}if(e instanceof EntityDamageByEntityEvent by&&!allowed(attacker(by.getDamager()),p)){e.setCancelled(true);return;}if(e.getFinalDamage()>=p.getHealth()){e.setCancelled(true);Bukkit.getScheduler().runTask(this,()->finish(m,m.other(p.getUniqueId()),"vitória"));m.frozen=true;}}
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void splash(PotionSplashEvent e){Player a=attacker(e.getPotion());for(LivingEntity le:e.getAffectedEntities())if(le instanceof Player p&&(players.containsKey(p.getUniqueId())||a!=null)&&!allowed(a,p))e.setIntensity(p,0);}
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void cloud(AreaEffectCloudApplyEvent e){var source=e.getEntity().getSource();Player a=source instanceof Player p?p:null;e.getAffectedEntities().removeIf(le->le instanceof Player p&&(players.containsKey(p.getUniqueId())||a!=null)&&!allowed(a,p));}
-    @EventHandler public void quit(PlayerQuitEvent e){UUID u=e.getPlayer().getUniqueId();Match m=players.get(u);if(m!=null){finish(m,m.other(u),"desconexão");pendingReturn.put(u,m.arena.warp());}incoming.values().removeIf(r->r.from().equals(u)||r.to().equals(u));}
+    @EventHandler public void quit(PlayerQuitEvent e){UUID u=e.getPlayer().getUniqueId();cancelLoading(u);Match m=players.get(u);if(m!=null){finish(m,m.other(u),"desconexão");pendingReturn.put(u,m.arena.warp());}incoming.values().removeIf(r->r.from().equals(u)||r.to().equals(u));}
     @EventHandler public void death(PlayerDeathEvent e){UUID u=e.getEntity().getUniqueId();Match m=players.get(u);if(m!=null)finish(m,m.other(u),"morte");}
     @EventHandler public void respawn(PlayerRespawnEvent e){Location l=pendingReturn.remove(e.getPlayer().getUniqueId());if(l!=null)e.setRespawnLocation(l);}
     @EventHandler public void join(PlayerJoinEvent e){Location l=pendingReturn.remove(e.getPlayer().getUniqueId());if(l!=null)Bukkit.getScheduler().runTask(this,()->tp(e.getPlayer(),l));else {Arena a=field(e.getPlayer().getLocation());if(a!=null&&reserved.containsKey(a.key()))Bukkit.getScheduler().runTask(this,()->tp(e.getPlayer(),a.warp()));}}
-    @Override public void onDisable(){for(Match m:new ArrayList<>(reserved.values()))finish(m,null,"plugin desligado");}
+    @Override public void onDisable(){loadingDuels.clear();for(Match m:new ArrayList<>(reserved.values()))finish(m,null,"plugin desligado");}
 }
